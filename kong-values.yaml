@@ -1,0 +1,55 @@
+# Kong Admin API 配置
+admin:
+  enabled: true
+  type: ClusterIP
+  http:
+    enabled: true
+    servicePort: 8001
+    containerPort: 8001
+  tls:
+    enabled: true
+    servicePort: 8444
+    containerPort: 8444
+
+# 環境變量配置
+env:
+  # Admin API 監聽所有網絡接口
+  admin_listen: 0.0.0.0:8001, 0.0.0.0:8444 http2 ssl
+  
+  # 保持現有的 DB-less 配置
+  database: "off"
+  
+  # Proxy 配置
+  proxy_listen: 0.0.0.0:8000, 0.0.0.0:8443 http2 ssl
+  
+  # Kong Manager 配置
+  admin_gui_listen: 0.0.0.0:8002
+
+# Proxy 服務配置
+proxy:
+  enabled: true
+  type: NodePort
+  http:
+    enabled: true
+    servicePort: 80
+    containerPort: 8000
+    nodePort: 30170
+  tls:
+    enabled: true
+    servicePort: 443
+    containerPort: 8443
+    nodePort: 31914
+
+# Manager 服務配置
+manager:
+  enabled: true
+  type: ClusterIP
+  http:
+    enabled: true
+    servicePort: 8002
+    containerPort: 8002
+
+# Ingress Controller 配置
+ingressController:
+  enabled: true
+  installCRDs: false

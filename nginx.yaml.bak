@@ -1,0 +1,133 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+  namespace: default
+  labels:
+    app: nginx
+    # Labels for Kong Ingress Controller to discover this service
+    konghq.com/service: nginx-backend
+spec:
+  selector:
+    matchLabels:
+      app: nginx
+  replicas: 3 # Multiple replicas for load balancing demonstration
+  template:
+    metadata:
+      labels:
+        app: nginx
+        konghq.com/service: nginx-backend
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: custom-index
+          mountPath: /usr/share/nginx/html
+      volumes:
+      - name: custom-index
+        configMap:
+          name: nginx-index-page
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+  namespace: default
+  labels:
+    app: nginx
+    # Labels for Kong Ingress Controller to discover this service
+    konghq.com/service: nginx-backend
+spec:
+  type: ClusterIP
+  selector:
+    app: nginx
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-index-page
+  namespace: default
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Kong Backend Service - Nginx</title>
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background-color: #f5f5f5;
+                margin: 0;
+                padding: 20px;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+            }
+            .container {
+                background-color: white;
+                padding: 40px;
+                border-radius: 10px;
+                box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+                text-align: center;
+                max-width: 600px;
+            }
+            h1 {
+                color: #003366;
+                margin-bottom: 20px;
+            }
+            .kong-logo {
+                color: #ff6b35;
+                font-size: 24px;
+                font-weight: bold;
+                margin-bottom: 10px;
+            }
+            .service-info {
+                background-color: #e8f4f8;
+                padding: 20px;
+                border-radius: 5px;
+                margin: 20px 0;
+                text-align: left;
+            }
+            .status {
+                color: #28a745;
+                font-weight: bold;
+            }
+            .footer {
+                margin-top: 30px;
+                color: #666;
+                font-size: 14px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="kong-logo">KONG BACKEND SERVICE</div>
+            <h1>Nginx Service</h1>
+            <div class="service-info">
+                <h3>Service Information:</h3>
+                <p><strong>Service Name:</strong> nginx-service</p>
+                <p><strong>Namespace:</strong> default</p>
+                <p><strong>Service Type:</strong> ClusterIP</p>
+                <p><strong>Status:</strong> <span class="status">✓ Running</span></p>
+                <p><strong>Purpose:</strong> Backend service for Kong API Gateway demonstration</p>
+                <p><strong>Labels:</strong> konghq.com/service: nginx-backend</p>
+            </div>
+            <p>This Nginx service is configured to work with Kong Ingress Controller.</p>
+            <p>It demonstrates how Kong routes traffic to backend services in Kubernetes.</p>
+            <div class="footer">
+                <p>Deployed as part of Kong API Gateway demonstration</p>
+                <p>Timestamp: <script>document.write(new Date().toISOString());</script></p>
+            </div>
+        </div>
+    </body>
+    </html>

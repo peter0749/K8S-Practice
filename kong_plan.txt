@@ -1,0 +1,338 @@
+在 Kubernetes 上部署與管理 Kong API Gateway 的綜合指南1. 簡介：使用 Kong 建構雲原生 API 閘道1.1 Kubernetes 上的現代 API 閘道在運行於 Kubernetes 的微服務架構中，API 閘道扮演著至關重要的角色，作為所有外部流量進入系統的單一入口點。它負責請求路由、負載平衡、身份驗證、速率限制和監控等核心功能。本指南將深入探討 Kong 生態系統中的關鍵組件，以建構一個強大且雲原生的 API 閘道解決方案。Kong Gateway： 這是一個高效能、輕量級的代理引擎，負責處理實際的網路流量。它構成了資料平面的核心，以其低延遲和高吞吐量而聞名。Kong Ingress Controller (KIC)： 在 Kubernetes 環境中，KIC 扮演著「大腦」的角色。它作為控制平面，持續監控 Kubernetes API Server 的資源變化，特別是 Ingress、Service 以及 Kong 自訂的 CRD 資源。當這些資源被建立、更新或刪除時，KIC 會將這些變化轉換為有效的 Kong Gateway 設定，並動態地應用到代理實例上 1。這種機制實現了真正的 Kubernetes 原生管理模式，讓開發者和維運人員可以使用熟悉的 kubectl 和 YAML 檔案來管理 API 閘道。自訂資源定義 (Custom Resource Definitions, CRDs)： CRDs 是 Kubernetes 的核心擴展機制，允許我們定義自訂的 API 物件。Kong 透過 CRDs 將其特定的概念，如外掛 (KongPlugin)、消費者 (KongConsumer) 等，整合到 Kubernetes API 中 3。這為我們提供了一個聲明式的基礎，讓我們能夠以宣告方式定義所有閘道設定，而不是透過命令式的 API 呼叫。1.2 無資料庫 (DB-less) 架構：雲原生的必然選擇在 Kubernetes 環境中部署 Kong 時，一個關鍵的架構決策是採用 DB-less 模式。傳統的 Kong 部署依賴一個後端資料庫（如 PostgreSQL 或 Cassandra）來儲存所有設定，例如路由、服務和外掛。然而，在雲原生環境中，DB-less 模式成為了更佳選擇。在 DB-less 模式下，所有設定都保存在記憶體中，其設定來源是一份宣告式的設定檔，或者在我們的案例中，是由 Ingress Controller 根據 Kubernetes 資源動態產生的 2。這種架構的優勢顯而易見：降低維運複雜性： 無需額外管理和維護一個高可用的資料庫叢集，顯著簡化了部署和維運的負擔。提升效能與可靠性： 設定直接從記憶體讀取，減少了網路延遲和對外部資料庫的依賴，從而提高了效能和系統的整體可靠性。符合不可變基礎設施原則： 設定的唯一真實來源 (Single Source of Truth) 是版本控制系統中的 YAML 檔案，這與 GitOps 等現代 DevOps 實踐完美契合。官方文件也明確推薦此拓撲結構用於 Kubernetes 部署 1。這種從傳統 DB-backed 模式到雲原生 DB-less 模式的轉變，不僅僅是技術選擇上的差異，更是一種管理範式的革新。它將 API 閘道的設定從一個獨立的、有狀態的系統，轉變為 Kubernetes 叢集內無狀態、可聲明、可版本控制的資源。這意味著閘道的設定可以像應用程式程式碼一樣，透過 Pull Request 進行審查，透過 CI/CD 流水線自動部署，並且可以輕易地在不同環境中複製。此外，Kubernetes 的 RBAC 機制可以直接用於控制誰有權限修改閘道設定（例如，誰可以建立 KongPlugin 物件），將閘道治理無縫整合到叢集的現有安全模型中。2. 基礎部署：使用官方 Helm Chart 安裝 Kong2.1 前置準備與 Helm Repository 設定在開始部署之前，請確保您的環境已安裝以下工具：kubectl：Kubernetes 命令列工具。helm：Kubernetes 的套件管理器。首先，我們需要將 Kong 官方的 Helm chart repository 加入到本地環境中，並更新以確保使用的是最新版本 6。Bashhelm repo add kong https://charts.konghq.com
+helm repo update
+2.2 為生產級部署打造 values.yaml雖然可以直接使用 helm install 快速部署，但為了建立一個更接近生產環境的設定，我們將透過自訂 values.yaml 檔案來進行精細化控制。官方推薦使用 kong/ingress 這個 umbrella chart，它整合了 Kong Gateway 和 Ingress Controller 的部署，簡化了安裝流程 7。以下是一份經過註解的 values.yaml 範本，其中包含了關鍵的設定調整：YAML# values.yaml
+
+# 建立一個專屬的命名空間來部署所有 Kong 相關資源，便於管理
+namespace: kong
+
+# 建議將 CRD 的安裝與應用程式的安裝分開處理。
+# 先手動安裝 CRD，然後在 Helm 安裝時將此選項設為 false，
+# 這樣可以更好地管理 CRD 的生命週期，避免在 Helm 解除安裝時誤刪 CRD。
+ingressController:
+  installCRDs: false
+
+# gateway 部分設定 Kong Gateway 的行為
+gateway:
+  # proxy 部分設定代理服務
+  proxy:
+    # 將代理服務的類型設定為 LoadBalancer，以便透過雲端服務商的負載平衡器對外暴露流量
+    type: LoadBalancer
+  
+  # admin 部分設定 Admin API 的行為
+  admin:
+    # 啟用 Admin API
+    enabled: true
+    # 將 Admin API 的服務類型設定為 ClusterIP。
+    # 這是一個關鍵的安全性設定，它確保 Admin API 僅在叢集內部可訪問，
+    # 供 Konga 等管理工具使用，而不會暴露在公網上 [2, 9, 10]。
+    type: ClusterIP
+2.3 安裝與驗證部署步驟 1：安裝 CRDs根據官方建議，我們使用 kustomize 來安裝 Kong 所需的 CRDs。這是最佳實踐，因為它確保了 CRD 的版本與 Controller 的版本相容 4。Bashkubectl apply -k https://github.com/Kong/kubernetes-configuration/config/crd/ingress-controller
+步驟 2：使用 Helm 安裝 Kong現在，使用我們自訂的 values.yaml 檔案來執行 Helm 安裝命令 6。Bashhelm install kong kong/ingress -n kong --create-namespace -f values.yaml
+步驟 3：驗證部署狀態安裝完成後，執行以下命令來檢查所有組件是否正常運行在 kong 命名空間中。Bashkubectl get all -n kong
+您應該能看到 kong-gateway 和 kong-controller 的 Deployment、Service 和 Pod 都處於 Running 或 Completed 狀態。步驟 4：取得外部 IP最後，取得 kong-gateway-proxy 服務的外部 IP 位址，這將是所有 API 流量的入口點 11。Bashexport PROXY_IP=$(kubectl get svc -n kong kong-gateway-proxy -o jsonpath='{.status.loadBalancer.ingress.ip}')
+echo $PROXY_IP
+請記下這個 IP 位址，後續的測試將會用到它。3. 使用 Konga 建立管理與可觀測性3.1 Konga 的角色與 Admin API 橋樑雖然 Kong 在 Kubernetes 中的管理模式正朝向以 CRD 為主的聲明式模型發展，但許多廣受歡迎的第三方圖形化管理工具（如 Konga）仍然完全依賴傳統的 Kong Admin API 12。這就產生了一個必要的架構需求：我們必須啟用 Admin API，並在叢集內部將其暴露，使其成為連接這兩種不同操作範式之間的橋樑。這個需求直接影響了我們在上一章節中的 values.yaml 設定。預設情況下，官方 Helm chart 並不會為 Admin API 建立 Kubernetes Service 2。為了滿足使用者對於視覺化介面的需求，我們必須明確地啟用 Admin API 服務 (admin.enabled: true)。更重要的是，服務類型的選擇至關重要。將其設定為 LoadBalancer 會帶來巨大的安全風險，而採用 ClusterIP 則可以在確保叢集內部（如 Konga）可訪問性的同時，將其與外部網路隔離開來，實現了安全與功能的平衡。3.2 部署 Konga以下是部署 Konga 所需的完整 Kubernetes YAML 檔案。konga-deployment.yaml這份 Deployment 清單檔案定義了 Konga 應用程式。其中最關鍵的部分是 env 區塊，我們在這裡設定 KONG_ADMIN_URL 環境變數，將其指向我們之前建立的 Kong Admin 服務的內部 DNS 名稱 5。這正是讓 Konga 能夠與 Kong Gateway 通訊的核心設定 14。YAMLapiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: konga
+  namespace: kong
+  labels:
+    app: konga
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: konga
+  template:
+    metadata:
+      labels:
+        app: konga
+    spec:
+      containers:
+      - name: konga
+        image: pantsel/konga:latest
+        env:
+        # 這裡設定 Konga 連接 Kong Admin API 的 URL
+        # URL 格式為：http://<service-name>.<namespace>.svc.cluster.local:<port>
+        - name: KONG_ADMIN_URL
+          value: "http://kong-gateway-admin.kong.svc.cluster.local:8001"
+        # Konga 需要一個資料庫來儲存使用者、連線等資訊。為簡化起見，這裡使用內建的 local storage。
+        # 生產環境建議外接 PostgreSQL 或 MySQL。
+        - name: DB_ADAPTER
+          value: "local"
+        ports:
+        - name: konga-ui
+          containerPort: 1337
+          protocol: TCP
+konga-service.yaml這份 Service 清單檔案為 Konga Pod 建立了一個穩定的內部端點。YAMLapiVersion: v1
+kind: Service
+metadata:
+  name: konga
+  namespace: kong
+spec:
+  type: ClusterIP
+  selector:
+    app: konga
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 1337
+使用 kubectl apply -f. 來部署上述兩個檔案。3.3 透過 Kong Ingress 暴露 Konga現在，我們將展示一個強大的概念：使用剛剛部署好的 Kong Gateway 來管理對其自身管理工具的存取。我們將為 Konga 建立一個 Ingress 資源，使其可以透過公網訪問。konga-ingress.yamlYAMLapiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: konga-ingress
+  namespace: kong
+  annotations:
+    # 必須指定 ingress class 為 kong，這樣 KIC 才會處理這個 Ingress
+    kubernetes.io/ingress.class: kong
+spec:
+  rules:
+  - host: konga.example.com # 請替換成您自己的域名
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: konga
+            port:
+              number: 80
+部署此 Ingress 後，設定您的 DNS 將 konga.example.com 指向之前取得的 $PROXY_IP。稍等片刻，即可透過瀏覽器訪問 http://konga.example.com。首次進入時，系統會引導您建立一個管理員帳號。登入後，點擊 "CONNECTIONS"，新增一個連線，在 "Kong Admin URL" 欄位中填入 http://kong-gateway-admin.kong.svc.cluster.local:8001，即可完成設定並開始透過 UI 管理 Kong。4. 管理上游服務：一個實用的 Nginx 範例4.1 部署後端服務為了演示 Kong 的代理功能，我們需要一個後端應用程式。這裡我們使用一個簡單的 Nginx 網頁伺服器作為範例。nginx-deployment.yamlYAMLapiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest
+        ports:
+        - containerPort: 80
+nginx-service.yamlYAMLapiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+  namespace: default
+spec:
+  selector:
+    app: nginx
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+在 default 命名空間中部署這兩個檔案。4.2 建立 Ingress 路由現在，我們需要告訴 Kong 如何將流量路由到我們的 Nginx 服務。這需要建立一個 Ingress 資源。nginx-ingress.yamlYAMLapiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nginx-ingress
+  namespace: default
+  annotations:
+    # 同樣，必須指定 ingress class 為 kong
+    kubernetes.io/ingress.class: kong
+    # 這是一個非常有用的註解，它告訴 Kong 在將請求轉發到後端服務前，
+    # 移除匹配到的路徑前綴。例如，訪問 /nginx/foo 會被轉發到後端服務的 /foo。
+    konghq.com/strip-path: "true"
+spec:
+  rules:
+  - http:
+      paths:
+      - path: /nginx
+        pathType: Prefix
+        backend:
+          service:
+            name: nginx-service
+            port:
+              number: 80
+部署此 Ingress 資源。4.3 端到端流量驗證現在，整個流量鏈路已經建立完成。我們可以使用 curl 命令，透過 Kong Gateway 的外部 IP 來測試新的路由。Bashcurl -i http://$PROXY_IP/nginx
+如果一切設定正確，您將會收到來自 Nginx 預設頁面的 200 OK 回應，內容包含 "Welcome to nginx!"。這證明了從客戶端到雲端負載平衡器，再到 Kong Gateway，最後到 Nginx Pod 的整個請求流程是通暢的。5. 使用 Kong 外掛與 CRDs 實施進階策略5.1 使用金鑰認證 (Key Authentication) 保護存取接下來，我們將展示一個完整的聲明式工作流程，來保護我們的 Nginx 端點，只允許持有有效 API 金鑰的客戶端存取。使用 CRDs 實現金鑰認證，展示了一種強大且完全聲明式的安全模型。安全相關的物件——消費者的身份 (KongConsumer) 和他們的憑證 (Secret)——都成為了 Kubernetes 的一等公民。這從根本上改變了安全管理的方式，從過去命令式的 API 驅動任務，轉變為聲明式的、可版本控制的流程。這意味著一個消費者的完整安全設定可以被定義在幾個 YAML 檔案中，並儲存在 Git 儲存庫裡。這種 "Security as Code" 的方法非常適合 GitOps 工作流程，開發人員可以在一個 Pull Request 中同時提交應用程式程式碼和存取它所需的 KongConsumer 與 Secret 清單檔案。審計誰有權限存取哪個 API，也變得像查詢 Kubernetes API 或檢視 Git 歷史記錄一樣簡單 18。步驟 1：建立消費者與憑證首先，我們建立一個 Kubernetes Secret 來存放 API 金鑰。其中 labels 區塊的 konghq.com/credential: key-auth 是關鍵，它將這個 Secret 標記為 key-auth 類型的憑證，以便 Kong 能夠識別 18。YAML# consumer-secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: my-user-key
+  namespace: default # 消費者和 Secret 必須在同一個命名空間
+  labels:
+    konghq.com/credential: key-auth
+stringData:
+  key: my-super-secret-key
+接著，我們建立一個 KongConsumer 資源，並在其 credentials 欄位中引用剛剛建立的 Secret 名稱，從而將金鑰與消費者關聯起來 11。YAML# consumer.yaml
+apiVersion: configuration.konghq.com/v1
+kind: KongConsumer
+metadata:
+  name: my-user
+  namespace: default
+  annotations:
+    kubernetes.io/ingress.class: kong
+username: my-user
+credentials:
+  - my-user-key
+步驟 2：定義並應用 key-auth 外掛現在，我們定義一個 KongPlugin 資源來啟用 key-auth 功能 18。YAML# key-auth-plugin.yaml
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: key-auth-plugin
+  namespace: default
+plugin: key-auth
+然後，透過在 Nginx 的 Ingress 資源上添加 konghq.com/plugins 註解，來應用這個外掛 3。Bashkubectl annotate ingress nginx-ingress -n default konghq.com/plugins=key-auth-plugin --overwrite
+步驟 3：驗證安全存取首先，嘗試在沒有 API 金鑰的情況下發送請求，預期會收到 401 Unauthorized 錯誤 18。Bashcurl -i http://$PROXY_IP/nginx
+回應應包含：{"message":"No API key found in request"}。現在，在請求的 header 中帶上正確的 apikey，這次請求應該會成功 18。Bashcurl -i http://$PROXY_IP/nginx -H "apikey: my-super-secret-key"
+您將會看到來自 Nginx 的 200 OK 回應。5.2 使用速率限制 (Rate Limiting) 控制流量為了保護後端服務不被過多請求淹沒，我們將實施速率限制策略。在 Kubernetes 中，konghq.com/plugins 註解不僅僅是一個設定機制，它建立了一個靈活且可擴展的策略附加模型。它將策略的 定義（KongPlugin CRD）與策略的 應用（註解）解耦，實現了平台團隊和應用團隊之間關注點的分離。平台團隊可以建立一個預先批准和測試過的 KongPlugin 資源庫（例如，rate-limit-public-api、jwt-validation-standard）。應用開發團隊只需在他們的 Ingress 或 Service 清單檔案中添加一個簡單的註解，如 konghq.com/plugins: rate-limit-public-api，即可「消費」這些策略，而無需了解每個外掛的複雜內部設定。這種模型極大地提升了治理能力和可擴展性，確保了跨服務設定的一致性 3。步驟 1：定義 rate-limiting 外掛我們首先定義一個 KongPlugin 資源作為可重複使用的速率限制策略。這裡我們設定每分鐘最多 5 次請求，並使用 local 策略（計數器儲存在單一 Kong 節點的記憶體中）以求簡單 22。YAML# rate-limit-plugin.yaml
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: rate-limit-5-per-min
+  namespace: default
+plugin: rate-limiting
+config:
+  minute: 5
+  policy: local
+rate-limiting 外掛常用設定下表總結了 rate-limiting 外掛的一些關鍵設定參數，以供參考 23。參數描述資料類型範例值second, minute, hour, day在指定時間窗口內允許的請求數量。Integer100policy檢索和增加限制的策略。local（節點記憶體）、cluster（gossip 同步）、redis（集中式）。Stringlocallimit_by進行速率限制的實體。常用值包括 consumer、credential、ip、service。Stringconsumerhide_client_headers若設為 true，則向客戶端回應中隱藏 RateLimit-* 和 X-RateLimit-* 標頭。Booleanfalse步驟 2：應用外掛將這個新的外掛名稱加入到 Nginx Ingress 的註解中，與現有的 key-auth 外掛並列，用逗號分隔。Bashkubectl annotate ingress nginx-ingress -n default konghq.com/plugins=key-auth-plugin,rate-limit-5-per-min --overwrite
+步驟 3：驗證速率限制現在，我們連續快速地發送 6 次請求來測試速率限制。Bashfor i in {1..6}; do curl -i http://$PROXY_IP/nginx -H "apikey: my-super-secret-key"; done
+您將會觀察到以下結果：前 5 次請求將成功，並返回 200 OK 狀態碼。第 6 次請求將失敗，返回 429 Too Many Requests 狀態碼，回應內容為 {"message":"API rate limit exceeded"} 24。此外，觀察成功請求的回應標頭，您會看到 X-RateLimit-Limit-Minute: 5 和 X-RateLimit-Remaining-Minute（從 4 遞減到 0），這清晰地展示了策略正在生效 24。6. 結論與策略性建議6.1 成果總結透過本指南的步驟，我們成功地在 Kubernetes 上建構了一個功能完整、安全且易於管理的 API 閘道架構。透過採用 Helm、CRDs 和 DB-less 架構，我們建立的系統不僅強大且可擴展，更與現代 DevOps 和 GitOps 的最佳實踐完全一致。我們實現了：使用 Helm 進行可重複、可設定的部署。透過 Kong Ingress Controller 和 CRDs 實現 Kubernetes 原生的聲明式管理。部署 Konga 作為視覺化管理介面，並透過安全的內部服務暴露 Admin API。透過 Ingress 資源成功代理後端服務。以聲明式 "Security as Code" 的方式實施了金鑰認證和速率限制策略。6.2 後續步驟與生產環境強化從目前的演示環境遷移到生產環境時，建議考慮以下幾點：探索進階外掛： 深入研究 Kong 豐富的外掛生態系統，例如用於身份驗證的 jwt 或 oidc 外掛，以及用於可觀測性的日誌記錄外掛（如 syslog, tcp-log）。使用 KongClusterPlugin 實施全域策略： 對於需要在整個叢集範圍內強制執行的策略（如基本的安全標頭、全域日誌記錄），可以使用 KongClusterPlugin CRD。它會將外掛應用於叢集中的所有 Ingress 資源 3。高可用性與擴展： 在生產環境中，應將 kong-gateway 的 replicas 數量增加到至少 2 個以上以實現高可用。當擁有多個 Gateway 實例時，為了確保速率限制計數的準確性，應將 rate-limiting 外掛的 policy 從 local 改為 cluster 或 redis 24。強化 Admin API 安全性： 再次強調，務必保持 Admin API 服務類型為 ClusterIP。此外，可以考慮使用 Kubernetes 的 NetworkPolicy 資源，進一步限制只有來自 Konga Pod 的流量才能存取 Admin API 服務，實現更細粒度的存取控制。
+
+---
+
+## 7. 項目完成狀態報告
+
+### 7.1 部署完成摘要
+
+**部署狀態**: ✅ 已完成
+**完成日期**: 2025-10-25
+**Kong 版本**: 3.9.1
+**部署模式**: DB-less (無資料庫模式)
+
+### 7.2 已實現的核心功能
+
+#### ✅ Kong Gateway 部署
+- **部署方式**: Helm Chart (kong/ingress)
+- **配置模式**: DB-less
+- **副本數**: 2 (高可用)
+- **Admin API**: 內部訪問 (ClusterIP)
+- **Proxy 服務**: NodePort (HTTP: 30170, HTTPS: 31914)
+
+#### ✅ Konga 管理界面
+- **部署狀態**: 已完成
+- **數據庫**: PostgreSQL (專用)
+- **訪問地址**: http://localhost/konga
+- **登入憑證**: test@example.com / admin123
+- **Kong 連接**: 已成功連接到 Admin API
+
+#### ✅ Simple API 示範服務
+- **部署狀態**: 已完成
+- **服務地址**: http://localhost/simple-api
+- **認證方式**: API Key (my-secret-key-12345)
+- **可用端點**: /hello, /info, /health
+
+#### ✅ 安全配置
+- **API Key 認證**: 已配置並測試
+- **消費者管理**: 已創建測試消費者
+- **插件系統**: 已啟用 key-auth 插件
+
+### 7.3 解決的技術挑戰
+
+1. **Kong Admin API 網絡訪問**
+   - 問題：Admin API 只綁定 localhost
+   - 解決：修改 Helm values 配置監聽所有接口
+
+2. **Konga 連接問題**
+   - 問題：kong_version 驗證錯誤
+   - 解決：使用正確的 Admin API 端點
+
+3. **Ingress 路由衝突**
+   - 問題：路徑衝突導致路由失敗
+   - 解決：使用不同的路徑前綴
+
+### 7.4 最終配置概覽
+
+#### 網絡配置
+- **Minikube IP**: 192.168.49.2
+- **Kong Proxy HTTP**: http://localhost:30170
+- **Kong Proxy HTTPS**: https://localhost:31914
+- **Konga GUI**: http://localhost/konga
+- **Simple API**: http://localhost/simple-api
+
+#### 內部服務端點
+- **Kong Admin API**: http://kong-kong-admin.kong.svc.cluster.local:8001
+- **Konga 服務**: http://konga.kong.svc.cluster.local:1337
+- **PostgreSQL**: postgres-konga.kong.svc.cluster.local:5432
+
+#### 認證資訊
+- **Konga 登入**: test@example.com / admin123
+- **API Key**: my-secret-key-12345
+
+### 7.5 配置文件清單
+
+| 文件名 | 用途 | 狀態 |
+|--------|------|------|
+| [`kong-values.yaml`](kong-values.yaml:1) | Kong Helm 配置 | ✅ 已部署 |
+| [`konga-deployment.yaml`](konga-deployment.yaml:1) | Konga 部署 | ✅ 已部署 |
+| [`postgres-deployment.yaml`](postgres-deployment.yaml:1) | PostgreSQL 數據庫 | ✅ 已部署 |
+| [`konga-ingress.yaml`](konga-ingress.yaml:1) | Konga Ingress | ✅ 已部署 |
+| [`simple-api-deployment.yaml`](simple-api-deployment.yaml:1) | Simple API 服務 | ✅ 已部署 |
+| [`simple-api-ingress.yaml`](simple-api-ingress.yaml:1) | API Ingress | ✅ 已部署 |
+| [`key-auth-plugin.yaml`](key-auth-plugin.yaml:1) | API Key 認證插件 | ✅ 已部署 |
+| [`consumer.yaml`](consumer.yaml:1) | API 消費者 | ✅ 已部署 |
+| [`consumer-secret.yaml`](consumer-secret.yaml:1) | API Key 密鑰 | ✅ 已部署 |
+
+### 7.6 文檔完成狀態
+
+| 文檔名稱 | 狀態 | 描述 |
+|----------|------|------|
+| [`Kong-Deployment-Completion-Report.md`](Kong-Deployment-Completion-Report.md:1) | ✅ 已創建 | 項目完成報告 |
+| [`System-Configuration-Summary.md`](System-Configuration-Summary.md:1) | ✅ 已更新 | 系統配置摘要 |
+| [`Quick-Reference-Card.md`](Quick-Reference-Card.md:1) | ✅ 已創建 | 快速參考手冊 |
+| [`Konga-Connection-Guide.md`](Konga-Connection-Guide.md:1) | ✅ 已完成 | Konga 連接指南 |
+| [`External-Access-Guide.md`](External-Access-Guide.md:1) | ✅ 已完成 | 外部訪問指南 |
+| [`Konga-Registration-Issue-Resolution.md`](Konga-Registration-Issue-Resolution.md:1) | ✅ 已完成 | 問題解決記錄 |
+
+### 7.7 驗證命令
+
+```bash
+# 檢查所有服務狀態
+kubectl get pods -n kong
+kubectl get svc -n kong
+kubectl get ingress -n kong
+
+# 測試 Konga 訪問
+curl -I http://localhost/konga
+
+# 測試 API (需要 API Key)
+curl -H "apikey: my-secret-key-12345" http://localhost/simple-api/hello
+
+# 測試 Kong Admin API (從集群內)
+KONGA_POD=$(kubectl get pod -n kong -l app=konga -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -n kong $KONGA_POD -- curl -s http://kong-kong-admin.kong.svc.cluster.local:8001/
+```
+
+### 7.8 下一步建議
+
+1. **生產環境準備**
+   - 配置 HTTPS/TLS 證書
+   - 更改預設密碼
+   - 實施網絡策略
+   - 配置監控和日誌
+
+2. **功能擴展**
+   - 添加更多插件 (限流、日誌、監控)
+   - 配置多環境部署
+   - 實施高可用配置
+   - 集成 Prometheus + Grafana
+
+3. **維護建議**
+   - 定期備份 Konga PostgreSQL 數據庫
+   - 監控 Kong 服務狀態和資源使用
+   - 定期輪換 API Keys
+   - 定期更新 Kong 和相關組件
+
+---
+
+**項目狀態**: ✅ 部署完成
+**最後更新**: 2025-10-25
+**文檔版本**: 1.0

@@ -1,0 +1,37 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nginx-ingress
+  namespace: default
+  annotations:
+    # Must specify ingress class as kong for KIC to process this Ingress
+    kubernetes.io/ingress.class: kong
+    # Strip path prefix when forwarding to backend service
+    # For example, accessing /nginx/foo will be forwarded to backend service's /foo
+    konghq.com/strip-path: "true"
+    # Enable Kong's plugins for this service
+    konghq.com/plugins: key-auth-plugin
+spec:
+  rules:
+  # Host-based routing - you can replace with your actual domain
+  - host: api.example.com
+    http:
+      paths:
+      - path: /nginx
+        pathType: Prefix
+        backend:
+          service:
+            name: nginx-service
+            port:
+              number: 80
+  # Alternative path-based routing without host restriction
+  # Using /backend path to avoid conflict with Konga's /api/* endpoints
+  - http:
+      paths:
+      - path: /backend
+        pathType: Prefix
+        backend:
+          service:
+            name: nginx-service
+            port:
+              number: 80

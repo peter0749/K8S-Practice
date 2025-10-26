@@ -1,0 +1,219 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: simple-api-code
+  namespace: default
+data:
+  server.js: |
+    const http = require('http');
+    const url = require('url');
+
+    const PORT = process.env.PORT || 3000;
+
+    // Simple in-memory user data
+    const users = {
+      '1': { id: '1', name: 'Alice', email: 'alice@example.com', role: 'admin' },
+      '2': { id: '2', name: 'Bob', email: 'bob@example.com', role: 'user' },
+      '3': { id: '3', name: 'Charlie', email: 'charlie@example.com', role: 'user' }
+    };
+
+    const server = http.createServer((req, res) => {
+      const parsedUrl = url.parse(req.url, true);
+      const pathname = parsedUrl.pathname;
+      const method = req.method;
+
+      // CORS headers
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, apikey');
+
+      // Handle preflight
+      if (method === 'OPTIONS') {
+        res.writeHead(200);
+        res.end();
+        return;
+      }
+
+      console.log(`${method} ${pathname}`);
+
+      // Route: GET /api/hello
+      if (pathname === '/api/hello' && method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          message: 'Hello from Simple API!',
+          timestamp: new Date().toISOString(),
+          version: '1.0.0'
+        }));
+        return;
+      }
+
+      // Route: GET /api/time
+      if (pathname === '/api/time' && method === 'GET') {
+        const now = new Date();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          timestamp: now.toISOString(),
+          unix: Math.floor(now.getTime() / 1000),
+          timezone: 'UTC',
+          formatted: now.toUTCString()
+        }));
+        return;
+      }
+
+      // Route: GET /api/user/:id
+      if (pathname.startsWith('/api/user/') && method === 'GET') {
+        const userId = pathname.split('/')[3];
+        const user = users[userId];
+        
+        if (user) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            success: true,
+            data: user
+          }));
+        } else {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            success: false,
+            error: 'User not found',
+            availableIds: Object.keys(users)
+          }));
+        }
+        return;
+      }
+
+      // Route: POST /api/data
+      if (pathname === '/api/data' && method === 'POST') {
+        let body = '';
+        
+        req.on('data', chunk => {
+          body += chunk.toString();
+        });
+
+        req.on('end', () => {
+          try {
+            const data = JSON.parse(body);
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              success: true,
+              message: 'Data received successfully',
+              receivedData: data,
+              timestamp: new Date().toISOString()
+            }));
+          } catch (error) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              success: false,
+              error: 'Invalid JSON',
+              message: error.message
+            }));
+          }
+        });
+        return;
+      }
+
+      // Route: GET /health (for liveness/readiness probes)
+      if (pathname === '/health' && method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'healthy' }));
+        return;
+      }
+
+      // 404 for all other routes
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        error: 'Not Found',
+        path: pathname,
+        availableEndpoints: [
+          'GET /api/hello',
+          'GET /api/time',
+          'GET /api/user/:id',
+          'POST /api/data',
+          'GET /health'
+        ]
+      }));
+    });
+
+    server.listen(PORT, '0.0.0.0', () => {
+      console.log(`Simple API server running on port ${PORT}`);
+      console.log('Available endpoints:');
+      console.log('  GET  /api/hello');
+      console.log('  GET  /api/time');
+      console.log('  GET  /api/user/:id');
+      console.log('  POST /api/data');
+      console.log('  GET  /health');
+    });
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simple-api
+  namespace: default
+  labels:
+    app: simple-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: simple-api
+  template:
+    metadata:
+      labels:
+        app: simple-api
+    spec:
+      containers:
+      - name: api
+        image: node:18-alpine
+        command: ["node", "/app/server.js"]
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: PORT
+          value: "3000"
+        volumeMounts:
+        - name: api-code
+          mountPath: /app
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "100m"
+          limits:
+            memory: "128Mi"
+            cpu: "200m"
+      volumes:
+      - name: api-code
+        configMap:
+          name: simple-api-code
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: simple-api
+  namespace: default
+  labels:
+    app: simple-api
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 3000
+    protocol: TCP
+    name: http
+  selector:
+    app: simple-api

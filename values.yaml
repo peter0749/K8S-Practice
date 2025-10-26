@@ -1,0 +1,87 @@
+# values.yaml for Kong Gateway DB-less deployment
+
+# Create a dedicated namespace for Kong resources
+namespace: kong
+
+# Ingress Controller settings
+ingressController:
+  # Install CRDs separately for better lifecycle management
+  installCRDs: false
+  # Enable the ingress controller
+  enabled: true
+
+# Gateway settings for Kong Gateway
+gateway:
+  # Enable DB-less mode for cloud-native architecture
+  env:
+    database: "off"
+  
+  # Proxy service configuration - exposed externally
+  proxy:
+    # Use NodePort for external access in Minikube
+    type: NodePort
+    # Enable HTTP and HTTPS ports
+    http:
+      enabled: true
+    tls:
+      enabled: true
+    # Specify NodePort for external access
+    httpNodePort: 30080
+    tlsNodePort: 30443
+    # Resource limits and requests for production
+    resources:
+      limits:
+        cpu: "1000m"
+        memory: "2Gi"
+      requests:
+        cpu: "500m"
+        memory: "1Gi"
+  
+  # Admin API configuration - internal only for security
+  admin:
+    # Enable Admin API for management tools
+    enabled: true
+    # Keep internal with ClusterIP for security
+    type: ClusterIP
+    # Resource limits and requests
+    resources:
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+  
+  # Main deployment settings
+  deployment:
+    # Resource limits and requests for the main gateway container
+    resources:
+      limits:
+        cpu: "2000m"
+        memory: "4Gi"
+      requests:
+        cpu: "1000m"
+        memory: "2Gi"
+    # Set replicas for high availability
+    replicas: 2
+  
+  # Service account configuration
+  serviceAccount:
+    create: true
+
+# Additional settings for enterprise features (if needed)
+enterprise:
+  enabled: false
+
+# Plugin configuration
+plugins:
+  enabled: true
+  config:
+    # Include bundled plugins
+    bundled: ssl,redis,hmac,jwt,key-auth,acl,basic-auth,cors,oauth2,request-size-limiting,rate-limiting,request-transformer,response-transformer
+
+# Logging configuration
+env:
+  log_level: "info"
+  # Additional environment variables for DB-less mode
+  anonymous_reports: "off"

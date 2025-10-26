@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kong API Gateway Kubernetes Deployment - 專案展示</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* 基本樣式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        /* 容器 */
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+
+        /* 導航欄 */
+        nav {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 1rem 0;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            z-index: 1000;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        nav .container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: white;
+            text-decoration: none;
+        }
+
+        .nav-links {
+            display: flex;
+            list-style: none;
+            gap: 2rem;
+        }
+
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            transition: opacity 0.3s;
+        }
+
+        .nav-links a:hover {
+            opacity: 0.8;
+        }
+
+        /* 主要內容 */
+        main {
+            padding-top: 80px;
+        }
+
+        /* Hero 區域 */
+        .hero {
+            padding: 100px 0;
+            text-align: center;
+            color: white;
+        }
+
+        .hero h1 {
+            font-size: 3.5rem;
+            margin-bottom: 1rem;
+            font-weight: 700;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .hero p {
+            font-size: 1.3rem;
+            margin-bottom: 2rem;
+            opacity: 0.9;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .cta-buttons {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 12px 30px;
+            border-radius: 50px;
+            text-decoration: none;
+            font-weight: 600;
+            transition: all 0.3s;
+            border: 2px solid transparent;
+        }
+
+        .btn-primary {
+            background: white;
+            color: #667eea;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn-secondary {
+            background: transparent;
+            color: white;
+            border-color: white;
+        }
+
+        .btn-secondary:hover {
+            background: white;
+            color: #667eea;
+        }
+
+        /* 功能區域 */
+        .features {
+            padding: 80px 0;
+            background: white;
+        }
+
+        .section-title {
+            text-align: center;
+            font-size: 2.5rem;
+            margin-bottom: 3rem;
+            color: #2c3e50;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin-top: 3rem;
+        }
+
+        .feature-card {
+            background: #f8f9fa;
+            padding: 2rem;
+            border-radius: 15px;
+            text-align: center;
+            transition: transform 0.3s, box-shadow 0.3s;
+            border: 1px solid #e9ecef;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        .feature-icon {
+            font-size: 3rem;
+            color: #667eea;
+            margin-bottom: 1rem;
+        }
+
+        .feature-card h3 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #2c3e50;
+        }
+
+        .feature-card p {
+            color: #6c757d;
+            line-height: 1.6;
+        }
+
+        /* 架構區域 */
+        .architecture {
+            padding: 80px 0;
+            background: #f8f9fa;
+        }
+
+        .architecture-diagram {
+            background: white;
+            border-radius: 15px;
+            padding: 2rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            margin-top: 2rem;
+        }
+
+        .architecture-diagram pre {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 2rem;
+            border-radius: 10px;
+            overflow-x: auto;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+
+        /* 快速開始區域 */
+        .quickstart {
+            padding: 80px 0;
+            background: white;
+        }
+
+        .code-block {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 2rem;
+            border-radius: 10px;
+            overflow-x: auto;
+            margin: 2rem 0;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        /* 文檔區域 */
+        .documentation {
+            padding: 80px 0;
+            background: #f8f9fa;
+        }
+
+        .docs-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .doc-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 10px;
+            border: 1px solid #e9ecef;
+            transition: all 0.3s;
+            text-decoration: none;
+            color: inherit;
+            display: block;
+        }
+
+        .doc-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .doc-card h4 {
+            color: #2c3e50;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .doc-card p {
+            color: #6c757d;
+            font-size: 0.9rem;
+            margin: 0;
+        }
+
+        /* 狀態區域 */
+        .status {
+            padding: 80px 0;
+            background: white;
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+
+        .status-item {
+            text-align: center;
+            padding: 1.5rem;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border: 1px solid #e9ecef;
+        }
+
+        .status-icon {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        .status-icon.running {
+            color: #28a745;
+        }
+
+        .status-icon.info {
+            color: #17a2b8;
+        }
+
+        .status-item h4 {
+            color: #2c3e50;
+            margin-bottom: 0.5rem;
+        }
+
+        .status-item p {
+            color: #6c757d;
+            font-size: 0.9rem;
+            margin: 0;
+        }
+
+        /* 頁腳 */
+        footer {
+            background: #2c3e50;
+            color: white;
+            padding: 40px 0;
+            text-align: center;
+        }
+
+        .footer-content {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .footer-section h4 {
+            margin-bottom: 1rem;
+            color: #ecf0f1;
+        }
+
+        .footer-section ul {
+            list-style: none;
+        }
+
+        .footer-section a {
+            color: #bdc3c7;
+            text-decoration: none;
+            transition: color 0.3s;
+        }
+
+        .footer-section a:hover {
+            color: white;
+        }
+
+        .social-links {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+
+        .social-links a {
+            color: white;
+            font-size: 1.5rem;
+            transition: color 0.3s;
+        }
+
+        .social-links a:hover {
+            color: #667eea;
+        }
+
+        /* 響應式設計 */
+        @media (max-width: 768px) {
+            .hero h1 {
+                font-size: 2.5rem;
+            }
+
+            .hero p {
+                font-size: 1.1rem;
+            }
+
+            .nav-links {
+                display: none;
+            }
+
+            .features-grid,
+            .docs-grid,
+            .status-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .footer-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* 動畫 */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .fade-in-up {
+            animation: fadeInUp 0.8s ease-out;
+        }
+
+        /* 滾動到頂部按鈕 */
+        .scroll-to-top {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #667eea;
+            color: white;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 1000;
+            border: none;
+            font-size: 1.2rem;
+        }
+
+        .scroll-to-top:hover {
+            background: #5a6fd8;
+        }
+
+        .scroll-to-top.visible {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="container">
+            <a href="#" class="logo">
+                <i class="fas fa-network-wired"></i> Kong K8s
+            </a>
+            <ul class="nav-links">
+                <li><a href="#features">功能</a></li>
+                <li><a href="#architecture">架構</a></li>
+                <li><a href="#quickstart">快速開始</a></li>
+                <li><a href="#documentation">文檔</a></li>
+                <li><a href="#status">狀態</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <section class="hero">
+            <div class="container">
+                <h1 class="fade-in-up">Kong API Gateway</h1>
+                <p class="fade-in-up">在 Kubernetes 上的完整部署實戰方案</p>
+                <div class="cta-buttons fade-in-up">
+                    <a href="blog-article.html" class="btn btn-primary">
+                        <i class="fas fa-book"></i> 閱讀技術文章
+                    </a>
+                    <a href="https://github.com/username/kong-k8s-deployment" class="btn btn-secondary" target="_blank">
+                        <i class="fab fa-github"></i> GitHub 專案
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="features" id="features">
+            <div class="container">
+                <h2 class="section-title">🚀 核心功能</h2>
+                <div class="features-grid">
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <i class="fas fa-shield-alt"></i>
+                        </div>
+                        <h3>安全認證</h3>
+                        <p>內建 API Key 認證、JWT 支援和多種安全插件，保護您的 API 服務</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <i class="fas fa-tachometer-alt"></i>
+                        </div>
+                        <h3>高性能</h3>
+                        <p>DB-less 模式配置，提供卓越的性能和更低的延遲</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <i class="fas fa-cogs"></i>
+                        </div>
+                        <h3>易於管理</h3>
+                        <p>Konga GUI 提供友好的 Web 界面，簡化 API 管理和配置</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <i class="fas fa-chart-line"></i>
+                        </div>
+                        <h3>監控與分析</h3>
+                        <p>完整的監控和日誌功能，實時掌握 API 使用狀況</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <i class="fas fa-code-branch"></i>
+                        </div>
+                        <h3>GitOps 友好</h3>
+                        <p>所有配置以 YAML 文件管理，支援版本控制和自動化部署</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <i class="fas fa-expand-arrows-alt"></i>
+                        </div>
+                        <h3>高可用性</h3>
+                        <p>支援多副本部署和自動故障轉移，確保服務持續可用</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="architecture" id="architecture">
+            <div class="container">
+                <h2 class="section-title">🏗️ 系統架構</h2>
+                <div class="architecture-diagram">
+                    <pre>
+┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
+│   External      │    │   Kong Gateway   │    │   Your Backend  │
+│   Clients       │───▶│   (Data Plane)   │───▶│   Services      │
+│                 │    │                  │    │                 │
+└─────────────────┘    └──────────────────┘    └─────────────────┘
+                               │
+                               ▼
+                        ┌──────────────────┐
+                        │  Kong Ingress     │
+                        │  Controller       │
+                        │  (Control Plane)  │
+                        └──────────────────┘
+                               │
+                               ▼
+                        ┌──────────────────┐
+                        │   Konga GUI      │
+                        │   (Management)   │
+                        └──────────────────┘
+                               │
+                               ▼
+                        ┌──────────────────┐
+                        │   PostgreSQL     │
+                        │   (Konga DB)     │
+                        └──────────────────┘
+                    </pre>
+                </div>
+            </div>
+        </section>
+
+        <section class="quickstart" id="quickstart">
+            <div class="container">
+                <h2 class="section-title">🚀 快速開始</h2>
+                <p style="text-align: center; margin-bottom: 2rem; color: #6c757d;">
+                    只需幾個簡單步驟，即可在您的 Kubernetes 集群中部署完整的 Kong API Gateway 解決方案
+                </p>
+                
+                <div class="code-block">
+# 1. 克隆專案
+git clone https://github.com/username/kong-k8s-deployment.git
+cd kong-k8s-deployment
+
+# 2. 執行一鍵部署腳本
+./deploy.sh
+
+# 3. 驗證部署
+kubectl get pods -n kong
+                </div>
+
+                <div style="text-align: center; margin-top: 2rem;">
+                    <a href="README.md" class="btn btn-primary">
+                        <i class="fas fa-book"></i> 查看完整文檔
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="documentation" id="documentation">
+            <div class="container">
+                <h2 class="section-title">📚 文檔資源</h2>
+                <div class="docs-grid">
+                    <a href="blog-article.html" class="doc-card">
+                        <h4><i class="fas fa-blog"></i> 技術部落格</h4>
+                        <p>完整的部署實戰文章，詳細介紹每個步驟和技術細節</p>
+                    </a>
+                    <a href="Kong-API-Gateway-Documentation.md" class="doc-card">
+                        <h4><i class="fas fa-file-alt"></i> 完整文檔</h4>
+                        <p>系統的技術文檔和配置說明</p>
+                    </a>
+                    <a href="Kong-Deployment-SOP.md" class="doc-card">
+                        <h4><i class="fas fa-tasks"></i> 部署 SOP</h4>
+                        <p>標準作業程序，確保部署一致性</p>
+                    </a>
+                    <a href="API-Demo-Tutorial.md" class="doc-card">
+                        <h4><i class="fas fa-code"></i> API 教學</h4>
+                        <p>示範 API 的使用方法和最佳實踐</p>
+                    </a>
+                    <a href="System-Configuration-Summary.md" class="doc-card">
+                        <h4><i class="fas fa-cog"></i> 配置摘要</h4>
+                        <p>系統配置的快速參考指南</p>
+                    </a>
+                    <a href="External-Access-Guide.md" class="doc-card">
+                        <h4><i class="fas fa-globe"></i> 外部訪問</h4>
+                        <p>外部訪問配置和網絡設置指南</p>
+                    </a>
+                    <a href="Quick-Reference-Card.md" class="doc-card">
+                        <h4><i class="fas fa-sticky-note"></i> 快速參考</h4>
+                        <p>常用命令和配置的快速查詢</p>
+                    </a>
+                    <a href="demo-webpage.html" class="doc-card">
+                        <h4><i class="fas fa-flask"></i> 互動測試</h4>
+                        <p>Web 界面的 API 測試工具</p>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="status" id="status">
+            <div class="container">
+                <h2 class="section-title">📊 系統狀態</h2>
+                <div class="status-grid">
+                    <div class="status-item">
+                        <div class="status-icon running">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h4>Kong Gateway</h4>
+                        <p>v3.9.1 - 運行中</p>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-icon running">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h4>Konga GUI</h4>
+                        <p>v0.14.9 - 運行中</p>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-icon running">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h4>PostgreSQL</h4>
+                        <p>最新版本 - 運行中</p>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-icon running">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h4>Simple API</h4>
+                        <p>v1.0.0 - 運行中</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h4>專案</h4>
+                    <ul>
+                        <li><a href="#features">功能特性</a></li>
+                        <li><a href="#architecture">系統架構</a></li>
+                        <li><a href="#quickstart">快速開始</a></li>
+                        <li><a href="#status">系統狀態</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>文檔</h4>
+                    <ul>
+                        <li><a href="blog-article.html">技術部落格</a></li>
+                        <li><a href="Kong-API-Gateway-Documentation.md">完整文檔</a></li>
+                        <li><a href="Kong-Deployment-SOP.md">部署 SOP</a></li>
+                        <li><a href="API-Demo-Tutorial.md">API 教學</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>資源</h4>
+                    <ul>
+                        <li><a href="https://docs.konghq.com/" target="_blank">Kong 官方文檔</a></li>
+                        <li><a href="https://kubernetes.io/docs/" target="_blank">Kubernetes 文檔</a></li>
+                        <li><a href="https://github.com/pantsel/konga" target="_blank">Konga GitHub</a></li>
+                        <li><a href="https://github.com/username/kong-k8s-deployment" target="_blank">專案 GitHub</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>關於</h4>
+                    <ul>
+                        <li><a href="LICENSE">MIT 許可證</a></li>
+                        <li><a href="https://github.com/username/kong-k8s-deployment/issues" target="_blank">回報問題</a></li>
+                        <li><a href="https://github.com/username/kong-k8s-deployment/pulls" target="_blank">貢獻代碼</a></li>
+                        <li><a href="mailto:peter@example.com">聯繫作者</a></li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="social-links">
+                <a href="https://github.com/username/kong-k8s-deployment" target="_blank" title="GitHub">
+                    <i class="fab fa-github"></i>
+                </a>
+                <a href="https://linkedin.com/in/peterchen" target="_blank" title="LinkedIn">
+                    <i class="fab fa-linkedin"></i>
+                </a>
+                <a href="https://twitter.com/peterchen" target="_blank" title="Twitter">
+                    <i class="fab fa-twitter"></i>
+                </a>
+                <a href="mailto:peter@example.com" title="Email">
+                    <i class="fas fa-envelope"></i>
+                </a>
+            </div>
+            
+            <p style="margin-top: 2rem; opacity: 0.8;">
+                © 2025 Peter Chen. 本專案開源於 GitHub，歡迎貢獻和反饋。
+            </p>
+        </div>
+    </footer>
+
+    <button class="scroll-to-top" id="scrollToTop">
+        <i class="fas fa-arrow-up"></i>
+    </button>
+
+    <script>
+        // 滾動到頂部功能
+        const scrollToTopBtn = document.getElementById('scrollToTop');
+        
+        window.addEventListener('scroll', () => {
+            if (window.pageYOffset > 300) {
+                scrollToTopBtn.classList.add('visible');
+            } else {
+                scrollToTopBtn.classList.remove('visible');
+            }
+        });
+        
+        scrollToTopBtn.addEventListener('click', () => {
+            window.scrollTo({
+                top: 0,
+                behavior: 'smooth'
+            });
+        });
+        
+        // 平滑滾動到錨點
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }
+            });
+        });
+        
+        // 添加滾動動畫
+        const observerOptions = {
+            threshold: 0.1,
+            rootMargin: '0px 0px -50px 0px'
+        };
+        
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('fade-in-up');
+                }
+            });
+        }, observerOptions);
+        
+        // 觀察所有需要動畫的元素
+        document.querySelectorAll('.feature-card, .doc-card, .status-item').forEach(el => {
+            observer.observe(el);
+        });
+    </script>
+</body>
+</html>
